@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <utility>
+#include <new>
 
 namespace sjtu {
 
@@ -13,11 +14,20 @@ protected:
   public:
     node *prev{nullptr};
     node *next{nullptr};
-    T *val{nullptr}; // sentinel has val == nullptr
+    bool has_value{false};
+    typename std::aligned_storage<sizeof(T), alignof(T)>::type storage;
 
-    node() = default;                    // sentinel ctor
-    explicit node(const T &v) : val(new T(v)) {}
-    ~node() { delete val; }
+    node() = default; // sentinel
+    explicit node(const T &v) : prev(nullptr), next(nullptr), has_value(true) {
+      new (&storage) T(v);
+    }
+    T *val_ptr() { return std::launder(reinterpret_cast<T *>(&storage)); }
+    const T *val_ptr() const { return std::launder(reinterpret_cast<const T *>(&storage)); }
+    ~node() {
+      if (has_value) {
+        val_ptr()->~T();
+      }
+    }
   };
 
 protected:
@@ -73,8 +83,8 @@ public:
       return *this;
     }
 
-    T &operator*() const { return *(p->val); }
-    T *operator->() const noexcept { return p->val; }
+    T &operator*() const { return *(p->val_ptr()); }
+    T *operator->() const noexcept { return p->val_ptr(); }
 
     bool operator==(const iterator &rhs) const { return p == rhs.p; }
     bool operator==(const const_iterator &rhs) const { return p == rhs.p; }
@@ -111,8 +121,8 @@ public:
       return *this;
     }
 
-    const T &operator*() const { return *(p->val); }
-    const T *operator->() const noexcept { return p->val; }
+    const T &operator*() const { return *(p->val_ptr()); }
+    const T *operator->() const noexcept { return p->val_ptr(); }
 
     bool operator==(const iterator &rhs) const { return p == rhs.p; }
     bool operator==(const const_iterator &rhs) const { return p == rhs.p; }
@@ -145,8 +155,8 @@ public:
     return *this;
   }
 
-  const T &front() const { return *(head->next->val); }
-  const T &back() const { return *(head->prev->val); }
+  const T &front() const { return *(head->next->val_ptr()); }
+  const T &back() const { return *(head->prev->val_ptr()); }
 
   iterator begin() { return iterator(head->next); }
   const_iterator cbegin() const { return const_iterator(head->next); }
@@ -190,4 +200,3 @@ public:
 } // namespace sjtu
 
 #endif // SJTU_LIST_HPP
-
